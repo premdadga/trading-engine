@@ -16,20 +16,16 @@ private:
     char _pad2[64-sizeof(std::atomic<uint64_t>)];
 
 public:
-    RingBuffer(){
-        mask = Capacity-1;
-    }
-
     bool push(const T &value){
-        if(((tail+1) & (mask)) == head){
-            return 0;
-        }
+        // if(((tail+1) & (mask)) == head){
+        //     return 0;
+        // }
 
-        else{
-            buffer[tail] = value;
-            tail= (tail+1) &(mask);
-            return 1;
-        }
+        // else{
+        //     buffer[tail] = value;
+        //     tail= (tail+1) &(mask);
+        //     return 1;
+        // }
 
         uint64_t current_tail = tail.load(std::memory_order_relaxed);
 
@@ -47,6 +43,11 @@ public:
     }
 
     bool pop(T& out){
+
+        uint64_t current_head = head.load(std::memory_order_relaxed);
+
+        uint64_t current_tail = tail.load(std::memory_order_acquire);         
+
         if(head==tail){return 0;}
         else{
             uint64_t t = 
