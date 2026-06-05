@@ -17,16 +17,6 @@ private:
 
 public:
     bool push(const T &value){
-        // if(((tail+1) & (mask)) == head){
-        //     return 0;
-        // }
-
-        // else{
-        //     buffer[tail] = value;
-        //     tail= (tail+1) &(mask);
-        //     return 1;
-        // }
-
         uint64_t current_tail = tail.load(std::memory_order_relaxed);
 
         uint64_t next_tail = (current_tail+1) & MASK;
@@ -48,14 +38,13 @@ public:
 
         uint64_t current_tail = tail.load(std::memory_order_acquire);         
 
-        if(head==tail){return 0;}
-        else{
-            uint64_t t = 
-            out = buffer[head];
-            head = (head+1) & mask;
-            return 1;
+        if(current_head==current_tail){return false;}
 
-        }
+        out = buffer[current_head];
+        uint64_t next_head = (current_head+1) & MASK;
+        
+        head.store(next_head, std::memory_order_release);
+        return true;
     }
 
     RingBuffer(const RingBuffer&) = delete;
