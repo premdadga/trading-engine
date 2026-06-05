@@ -1,28 +1,23 @@
 #include <cstdint>
 #include <iostream>
+#include <cassert>
+#include <atomic>
 
-template<typename T>
+template<typename T, size_t Capacity>
 class RingBuffer{
+    static_assert((Capacity & (Capacity -1))==0,"Capacity must be a power of 2.");
+    static_assert(Capacity>0, "Capacity should be more than 1");
+    static constexpr size_t MASK = Capacity-1;
 private:
-    uint64_t capacity;
-    uint64_t mask;
-    T* buffer;
+    T buffer[Capacity];
+    alignas(64) std::atomic<uint64_t> head{0};
+    char _pad1[64-sizeof(std::atomic<uint64_t>)];
+    alignas(64) std::atomic<uint64_t> tail{0};
+    char _pad2[64-sizeof(std::atomic<uint64_t>)];
 
-    alignas(64) uint64_t head;
-    char _pad1[56];
-    
-    alignas(64) uint64_t tail;
-    char _pad2[56]; 
 public:
-    RingBuffer(uint64_t cap){
-        assert(cap>0);
-        assert((cap & (cap-1))==0);
-        
-        capacity = cap;
-        mask = cap-1;
-        buffer = new T[capacity];
-        head=0;
-        tail=0;
+    RingBuffer(){
+        mask = Capacity-1;
     }
 
     bool push(const T &value){
@@ -35,11 +30,26 @@ public:
             tail= (tail+1) &(mask);
             return 1;
         }
+
+        uint64_t current_tail = tail.load(std::memory_order_relaxed);
+
+        uint64_t next_tail = (current_tail+1) & MASK;
+        uint64_t current_head = head.load(std::memory_order_acquire);
+
+        if(current_head==next_tail){
+            return false;
+        }
+
+        buffer[current_tail] = value;
+        
+        tail.store(next_tail, std::memory_order_release);
+        return true;
     }
 
     bool pop(T& out){
         if(head==tail){return 0;}
         else{
+            uint64_t t = 
             out = buffer[head];
             head = (head+1) & mask;
             return 1;
@@ -50,9 +60,6 @@ public:
     RingBuffer(const RingBuffer&) = delete;
     RingBuffer& operator=(const RingBuffer&) = delete;
 
-    ~RingBuffer(
-        delete[] buffer;
-    );
 }; 
 
 enum class Side: uint8_t{
