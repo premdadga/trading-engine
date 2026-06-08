@@ -35,7 +35,7 @@ public:
     bool pop(T& out){
 
         uint64_t current_head = head.load(std::memory_order_relaxed);
-
+        //memory barriers
         uint64_t current_tail = tail.load(std::memory_order_acquire);         
 
         if(current_head==current_tail){return false;}
@@ -52,25 +52,47 @@ public:
 
 }; 
 
+enum class MessageType:uint8_t{
+    NewOrder,
+    CancelOrder,
+    ModifyOrder,
+};
+
 enum class Side: uint8_t{
     Buy,
     Sell,
 };
 
-enum class Order_type :uint8_t{ Market, Limit};
+enum class OrderType :uint8_t{ Market, Limit};
 
-enum class Order_status: uint8_t{
+enum class OrderStatus: uint8_t{
     New,
     Partially_filled,
     Filled,
     Cancelled,
 };
 
+struct NewOrderMessage{
+    MessageType type;
+    uint64_t order;
+    uint32_t symbol;
+    int64_t price;
+    uint32_t quantity;
+    Side side;
+    OrderType type;
+};
+
+struct CancelOrderMessage{
+    MessageType type;
+    uint64_t order_id;
+    uint32_t symbol;
+};
+
 struct OrderHot {
     int64_t price;
     uint32_t quantity_remaining;
     Side side;
-    Order_type type;
+    OrderType type;
 };
 
 
@@ -78,7 +100,7 @@ struct OrderCold {
     uint64_t order_id;
     uint64_t timestamp;
     uint32_t symbol;
-    Order_status status;
+    OrderStatus status;
 };
 
 
@@ -87,8 +109,8 @@ struct alignas(64) Order{
     uint64_t order_id;
     uint32_t symbol;
     Side side;
-    Order_type type;
-    Order_status status;
+    OrderType type;
+    OrderStatus status;
     int64_t price;
     uint32_t quantity_requested;
     uint32_t quantity_filled;
