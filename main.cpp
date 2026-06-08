@@ -19,15 +19,15 @@ private:
     char _pad2[64-sizeof(std::atomic<uint64_t>)];
 
 public:
-
+    RingBuffer() = default;
     T* ptr(size_t index){
-        return std::launder(reinterpret_cast<T*>(&buffer[index]);
-    )
+        return std::launder(reinterpret_cast<T*>(&buffer[index])
+    );
     }
 
     const T* ptr(size_t index) const{
-        return std::launder(reinterpret_cast<const T*>(&buffer[index]);
-    )
+        return std::launder(reinterpret_cast<const T*>(&buffer[index])
+    );
     }
 
 
@@ -77,8 +77,8 @@ public:
         uint64_t t = tail.load(std::memory_order_relaxed);
 
         while(h!=t){
-            ptr(h)->~t();
-            h+=(h+1 )& MASK;
+            ptr(h)->~T();
+            h=(h+1 )& MASK;
         }
     }
 }; 
@@ -104,7 +104,6 @@ enum class OrderStatus: uint8_t{
 };
 
 struct NewOrderMessage{
-    MessageType message_type;
     uint64_t order;
     uint32_t symbol;
     int64_t price;
@@ -114,13 +113,11 @@ struct NewOrderMessage{
 };
 
 struct CancelOrderMessage{
-    MessageType type;
     uint64_t order_id;
     uint32_t symbol;
 };
 
 struct ModifyOrderMessage{
-    MessageType type;
     uint64_t order;
     uint32_t symbol;
     int64_t price;
@@ -134,6 +131,8 @@ struct OrderMessage{
         CancelOrderMessage cancel_order;
         ModifyOrderMessage modify_order;   
     };
+
+    OrderMessage() {};
 };
 
 struct OrderHot {
@@ -152,7 +151,6 @@ struct OrderCold {
 };
 
 
-
 struct alignas(64) Order{
     uint64_t order_id;
     uint32_t symbol;
@@ -165,10 +163,112 @@ struct alignas(64) Order{
     uint64_t timestamp;
 };
 
+void simulate_gateway(RingBuffer<OrderMessage,1024>& rb)
+{
+    uint64_t order_no = 0;
+    int64_t cancel = 0;
+    int64_t price = 500;
+
+    uint32_t symbol = 1001;
+    uint32_t quantity = 100;
+
+    for(int i = 0; i < 200; i++)
+    {
+        order_no++;
+        cancel++;
+        price++;
+
+        OrderMessage msg;
+
+        if(cancel % 10 == 0)
+        {
+            msg.type = MessageType::CancelOrder;
+
+            msg.cancel_order = {
+                order_no,
+                symbol
+            };
+        }
+        else
+        {
+            msg.type = MessageType::NewOrder;
+
+            msg.new_order = {
+                order_no,
+                symbol,
+                price,
+                quantity,
+                Side::Buy,
+                OrderType::Limit
+            };
+        }
+
+        while(!rb.push(msg))
+        {
+            // buffer full
+        }
+    }
+}
+
+void simulate_matching_engine(RingBuffer<OrderMessage,1024>& rb)
+{
+    OrderMessage msg;
+
+    while(rb.pop(msg))
+    {
+        switch(msg.type)
+        {
+            case MessageType::NewOrder:
+            {
+                const auto& order = msg.new_order;
+
+                std::cout
+                    << "[NEW] "
+                    << "OrderId=" << order.order
+                    << " Symbol=" << order.symbol
+                    << " Price=" << order.price
+                    << " Qty=" << order.quantity
+                    << "\n";
+
+                break;
+            }
+
+            case MessageType::CancelOrder:
+            {
+                const auto& cancel = msg.cancel_order;
+
+                std::cout
+                    << "[CANCEL] "
+                    << "OrderId=" << cancel.order_id
+                    << " Symbol=" << cancel.symbol
+                    << "\n";
+
+                break;
+            }
+
+            case MessageType::ModifyOrder:
+            {
+                const auto& modify = msg.modify_order;
+
+                std::cout
+                    << "[MODIFY] "
+                    << "OrderId=" << modify.order
+                    << " Symbol=" << modify.symbol
+                    << " Price=" << modify.price
+                    << " Qty=" << modify.quantity
+                    << "\n";
+
+                break;
+            }
+        }
+    }
+}
+
 int main(){
     std::cout << sizeof(Order) << "\n";
-    std::cin;
     RingBuffer<OrderMessage,1024> rb; // rb is not constructed cause the default constructor is deleted becasue of the union in the messagetype struct
 
+    simulate_gateway(rb);
 
+    simulate_matching_engine(rb);
 }
